@@ -6,24 +6,27 @@
  * never overwrites the owner's products, settings or admin account.
  * The server also calls seed() on startup when the tables are empty.
  *
- * SECURITY: the demo admin password is stored here ONLY as a bcrypt hash.
- * The plain-text demo password is never written into any project file.
- * It is given to the store owner separately, once, at delivery time.
+ * SECURITY: the owner's admin password is stored here ONLY as a bcrypt hash.
+ * The plain-text password is never written into any project file.
  */
 'use strict';
 
 const { db, getSetting, setSetting } = require('./db');
 
 /* ------------------------------------------------------------------ */
-/* Demo admin account (first login forces a credential change)         */
-/* username: admin                                                     */
-/* password: <given to the owner separately — hash only, see below>    */
+/* Owner admin account — set by the owner (2 Dec 2026).                */
+/* username: Admin                                                     */
+/* password: the owner's chosen password — hash only, see below.       */
+/* The seed re-creates THESE exact credentials on every fresh start,   */
+/* so a Render restart/redeploy can never lock the owner out again:    */
+/* after any reset, Admin + his chosen password always work.           */
+/* must_change is 0: these ARE his credentials, no forced change.      */
 /* ------------------------------------------------------------------ */
-const DEMO_ADMIN_USERNAME = 'admin';
-// bcrypt hash (cost 12) of the demo password. Never replace this with
-// plain text. After the owner changes credentials, this row is replaced.
+const DEMO_ADMIN_USERNAME = 'Admin';
+// bcrypt hash (cost 12) of the owner's password. Never replace this with
+// plain text. To change the password, hash the new one and replace this.
 const DEMO_ADMIN_PASSWORD_HASH =
-  '$2a$12$fSeipSeg4qetU1ErPdLbP.PpGEXyoof.giFliHzDrjQ.JsQvoUNcq';
+  '$2a$12$vPjiJ2xAno3nW/cQrkYSAudo0vSnEuEPrPg3kAOYIhii8QX2G4Hwi';
 
 /* ------------------------------------------------------------------ */
 /* Default store settings                                              */
@@ -335,13 +338,15 @@ function seed() {
     seedProducts();
   }
 
-  // 3. Demo admin — only when there is no admin account at all.
+  // 3. Owner admin — only when there is no admin account at all.
+  // Seeded with must_change = 0: these are the owner's own credentials,
+  // so login works straight away and survives every Render reset.
   const adminCount = db.prepare('SELECT COUNT(*) AS c FROM admin_users').get().c;
   let adminAdded = false;
   if (adminCount === 0) {
     db.prepare(
       'INSERT INTO admin_users (username, password_hash, must_change, created_at, updated_at) ' +
-      'VALUES (?, ?, 1, ?, ?)'
+      'VALUES (?, ?, 0, ?, ?)'
     ).run(DEMO_ADMIN_USERNAME, DEMO_ADMIN_PASSWORD_HASH, now, now);
     adminAdded = true;
   }
@@ -355,8 +360,8 @@ if (require.main === module) {
   console.log('Seed complete:', JSON.stringify(result));
   console.log('Demo products:', DEMO_PRODUCTS.map((p) => p.name).join(' | '));
   if (result.adminAdded) {
-    console.log('Demo admin account created (username: admin).');
-    console.log('IMPORTANT: the demo password is NOT printed here — it was given to the owner at delivery time.');
+    console.log('Owner admin account created (username: Admin).');
+    console.log('IMPORTANT: the password is NOT printed here — it is the owner-chosen password, stored only as a bcrypt hash.');
   }
 }
 

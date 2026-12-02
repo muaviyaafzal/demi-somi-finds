@@ -2,17 +2,13 @@
 
 The admin panel lives at **`/admin`** on your site (for example `https://demi-somi-finds.onrender.com/admin`). It is only for you — visitors never see it.
 
-## 1. First sign-in (do this once)
+## 1. Sign-in (your own credentials)
 
-1. Open `/admin` and sign in with the **demo credentials given to you at delivery** (username `admin`).
-2. You are immediately taken to **"Create your own credentials"**. Choose:
-   - **New username** — letters, numbers, dot, underscore or hyphen.
-   - **New password** — at least 10 characters, with an uppercase letter, a lowercase letter, a number and a special character. The strength bar turns green when it is strong.
-   - **Confirm password** — type it again exactly.
-3. Click **Save My Credentials**. From now on, the demo login **no longer works** — only your new username and password open the panel.
-4. If you are signed in on another device, sign in again with your new credentials there.
+1. Open `/admin` and sign in with username **`Admin`** and the password you chose.
+2. You go straight to the dashboard — no forced password change. These are your permanent credentials: the store re-seeds them automatically after every restart or redeploy, so a site update can never lock you out again.
+3. If you ever want to change them, use **Account settings** in the admin panel (change username and/or password there).
 
-> Forgot your password? There is no reset email. Delete `data/store.db` on the server/host, run `npm run seed` again, and sign in with the demo credentials (this erases all products and settings, so only do it if you must).
+> Forgot your password? There is no reset email. Delete `data/store.db` on the server/host, run `npm run seed` again, and sign in with username `Admin` and your chosen password (this erases all products and settings, so only do it if you must).
 
 ## 2. Products — add, edit, delete, reorder
 
