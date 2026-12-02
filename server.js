@@ -602,6 +602,155 @@ app.delete('/api/admin/uploads', requireAuth, requireFullAdmin, (req, res) => {
 });
 
 /* ------------------------------------------------------------------ */
+/* Admin: backup & restore                                             */
+/*                                                                     */
+/* Why this exists: on Render's free plan the SQLite file and the      */
+/* uploaded images live on an ephemeral disk, so a restart or a        */
+/* redeploy wipes every product added in the admin panel. A backup     */
+/* file holds all products (uploaded images embedded), settings,       */
+/* social links and legal pages — never the admin password — so one    */
+/* restore brings everything back.                                     */
+/* ------------------------------------------------------------------ */
+const BACKUP_VERSION = 1;
+
+function imageToDataUri(url) {
+  // Only /uploads/ files need embedding: data URIs and http(s) links
+  // survive a wipe on their own.
+  if (typeof url !== 'string' || !url.startsWith('/uploads/')) return url;
+  const file = path.join(UPLOAD_DIR, path.basename(url));
+  if (!file.startsWith(UPLOAD_DIR) || !fs.existsSync(file)) return url;
+  const ext = path.extname(file).toLowerCase();
+  const mime = ext === '.png' ? 'image/png' : ext === '.webp' ? 'image/webp' : 'image/jpeg';
+  return `data:${mime};base64,${fs.readFileSync(file).toString('base64')}`;
+}
+
+app.get('/api/admin/backup', requireAuth, requireFullAdmin, (req, res) => {
+  const products = getAllProducts().map((p) => ({
+    name: p.name,
+    title: p.title,
+    description: p.description,
+    price: p.price,
+    category: p.category,
+    buy_link: p.buy_link,
+    images: p.images.map(imageToDataUri),
+    visible: p.visible,
+    sort_order: p.sort_order,
+    created_at: p.created_at,
+    updated_at: p.updated_at,
+  }));
+  res.json({
+    app: 'demi-somi-finds',
+    version: BACKUP_VERSION,
+    exported_at: new Date().toISOString(),
+    products,
+    settings: getAllSettings(),
+  });
+});
+
+const restoreUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 25 * 1024 * 1024 }, // 25 MB
+});
+
+app.post('/api/admin/restore', requireAuth, requireFullAdmin, (req, res) => {
+  restoreUpload.single('backup')(req, res, (err) => {
+    if (err) {
+      const message = err.code === 'LIMIT_FILE_SIZE'
+        ? 'Backup file is too large. Maximum size is 25 MB.'
+        : err.message || 'Restore failed.';
+      return res.status(400).json({ error: message });
+    }
+    if (!req.file) return res.status(400).json({ error: 'No backup file received.' });
+    let backup;
+    try {
+      backup = JSON.parse(req.file.buffer.toString('utf8'));
+    } catch {
+      return res.status(400).json({ error: 'That file is not a valid backup. Choose the .json file you downloaded from the Backup tab.' });
+    }
+    if (!backup || backup.app !== 'demi-somi-finds' || backup.version !== BACKUP_VERSION ||
+        !Array.isArray(backup.products) || typeof backup.settings !== 'object' || backup.settings === null) {
+      return res.status(400).json({ error: 'That file is not a Demi Somi Finds backup.' });
+    }
+    // Turn embedded image data back into files, so restored products
+    // keep short /uploads/ URLs (product images are capped at 2000 chars).
+    // Two forms occur in backups: base64 photos, and the seed products'
+    // URL-encoded SVG art (data:image/svg+xml;utf8,...).
+    const restoredImages = [];
+    try {
+      for (const p of backup.products) {
+        if (!Array.isArray(p.images)) continue;
+        p.images = p.images.map((url) => {
+          if (typeof url !== 'string' || !url.startsWith('data:image/')) return url;
+          const svgMatch = /^data:image\/svg\+xml;utf8,(.+)$/.exec(url);
+          if (svgMatch) {
+            try {
+              const svg = decodeURIComponent(svgMatch[1]);
+              const filename = `${Date.now()}-${crypto.randomBytes(6).toString('hex')}.svg`;
+              fs.writeFileSync(path.join(UPLOAD_DIR, filename), svg, 'utf8');
+              restoredImages.push(filename);
+              return `/uploads/${filename}`;
+            } catch {
+              return url;
+            }
+          }
+          const match = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(url);
+          if (!match) return url;
+          const ext = match[1] === 'image/png' ? 'png' : match[1] === 'image/webp' ? 'webp' : 'jpg';
+          const filename = `${Date.now()}-${crypto.randomBytes(6).toString('hex')}.${ext}`;
+          fs.writeFileSync(path.join(UPLOAD_DIR, filename), Buffer.from(match[2], 'base64'));
+          restoredImages.push(filename);
+          return `/uploads/${filename}`;
+        });
+      }
+    } catch (e) {
+      return res.status(500).json({ error: 'Could not save the backup images. Please try again.' });
+    }
+    // Validate every product before touching the live data.
+    for (const p of backup.products) {
+      const { errors } = validateProductInput(p);
+      if (errors.length > 0) {
+        return res.status(400).json({ error: 'Backup product failed validation: ' + errors[0] });
+      }
+    }
+    const now = new Date().toISOString();
+    const insertProduct = db.prepare(
+      'INSERT INTO products (name, title, description, price, category, buy_link, images, visible, sort_order, created_at, updated_at) ' +
+      'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+    );
+    const runRestore = db.transaction(() => {
+      db.prepare('DELETE FROM products').run();
+      backup.products.forEach((p, i) => {
+        insertProduct.run(
+          String(p.name).trim(),
+          String(p.title || '').trim(),
+          String(p.description || '').trim(),
+          Math.round(Number(p.price) * 100) / 100,
+          String(p.category).trim(),
+          String(p.buy_link || '').trim(),
+          JSON.stringify(Array.isArray(p.images) ? p.images : []),
+          p.visible === false || p.visible === 0 ? 0 : 1,
+          Number.isFinite(Number(p.sort_order)) ? Number(p.sort_order) : i + 1,
+          typeof p.created_at === 'string' ? p.created_at : now,
+          now
+        );
+      });
+      for (const [key, value] of Object.entries(backup.settings)) {
+        if (typeof key === 'string' && key.length <= 80 && typeof value === 'string' && value.length <= 10000) {
+          setSetting(key, value);
+        }
+      }
+    });
+    try {
+      runRestore();
+    } catch (e) {
+      console.error('[restore] failed:', e);
+      return res.status(500).json({ error: 'Restore failed. Your current products were not changed.' });
+    }
+    res.json({ ok: true, productsRestored: backup.products.length, imagesRestored: restoredImages.length });
+  });
+});
+
+/* ------------------------------------------------------------------ */
 /* Admin: settings                                                     */
 /* ------------------------------------------------------------------ */
 // Store themes (two-color combinations). 'lavender' is the default — the "Plum + Gold" logo-colors theme (key kept as 'lavender' so existing installs keep working).

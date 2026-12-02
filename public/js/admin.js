@@ -1,8 +1,9 @@
 /**
  * admin.js — Demi Somi Finds admin panel.
- * Login -> forced credential change (first login) -> dashboard.
+ * Login -> dashboard.
  * Products CRUD + drag reorder, image uploads, social links, settings,
- * legal pages, account. All data is stored in SQLite via the API.
+ * legal pages, account, backup & restore. All data is stored in SQLite
+ * via the API.
  */
 'use strict';
 
@@ -327,7 +328,7 @@
 
   function showTab(name) {
     $$('.admin-tab').forEach((t) => t.classList.toggle('active', t.dataset.tab === name));
-    ['products', 'productForm', 'social', 'settings', 'legal', 'account'].forEach((tab) => {
+    ['products', 'productForm', 'social', 'settings', 'legal', 'account', 'backup'].forEach((tab) => {
       const panel = $('#tab-' + tab);
       if (panel) panel.hidden = tab !== name;
     });
@@ -750,6 +751,51 @@
       toast('Password changed.');
     } catch (err) {
       showError($('#passwordError'), err.message);
+    } finally {
+      setLoading(btn, false);
+    }
+  });
+
+  /* ---------------- Backup & restore ---------------- */
+  $('#backupDownloadBtn').addEventListener('click', async () => {
+    const btn = $('#backupDownloadBtn');
+    setLoading(btn, true, 'Preparing…');
+    try {
+      const backup = await api('/api/admin/backup');
+      const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'demi-somi-finds-backup-' + new Date().toISOString().slice(0, 10) + '.json';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      toast('Backup downloaded. Keep the file somewhere safe.');
+    } catch (err) {
+      toast(err.message, true);
+    } finally {
+      setLoading(btn, false);
+    }
+  });
+
+  $('#restoreBtn').addEventListener('click', async () => {
+    const file = $('#restoreFile').files[0];
+    hideError($('#restoreError'));
+    if (!file) return showError($('#restoreError'), 'Choose a backup file first.');
+    if (!window.confirm('Restore will replace ALL current products and settings with the backup. Continue?')) return;
+    const btn = $('#restoreBtn');
+    setLoading(btn, true, 'Restoring…');
+    try {
+      const formData = new FormData();
+      formData.append('backup', file);
+      const data = await apiForm('/api/admin/restore', formData);
+      $('#restoreFile').value = '';
+      toast(`Restored ${data.productsRestored} product(s) from backup.`);
+      await Promise.all([loadProducts(), loadSettings()]);
+      showTab('products');
+    } catch (err) {
+      showError($('#restoreError'), err.message);
     } finally {
       setLoading(btn, false);
     }

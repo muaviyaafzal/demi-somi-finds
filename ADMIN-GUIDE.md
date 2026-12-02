@@ -76,10 +76,20 @@ Open the **Account** tab to:
 - **Change password** — enter your current password, then the new one twice (same strength rules as before).
 - **Logout** — use the **Logout** button at the top right (or the View Store link to preview the store in a new tab).
 
+## 8. Backup & Restore — do this after adding products
+
+The free hosting plan wipes the store's data on every restart or redeploy, so **download a backup every time you add or change products**:
+
+1. Open the **Backup** tab and click **Download Backup**. A `.json` file downloads — it holds all your products (including their images), settings, social links and legal pages. It never holds your password.
+2. Keep that file somewhere safe — your phone or Google Drive.
+3. If the store ever resets to the 5 demo products, open the **Backup** tab, choose your backup file and click **Restore from Backup**. Everything comes back in one click. Your login stays the same.
+
+The permanent fix is a Render **Starter plan (~$7/month) + persistent disk** — then data is never wiped at all. Until then, the backup file is your safety net.
+
 ## Quick tips
 
 - **No Buy button until you add a link:** that is by design. Add products first, add links when you have them.
 - **Draft a product first:** uncheck "Visible on the store", save, and check it later when it is ready.
 - **Preview as a visitor:** click **View Store ↗** at the top of the admin panel.
 - **On your phone:** the admin panel works on mobile too — tabs stack at the top, forms are single-column.
-- **Backups:** your products, settings and images live in `data/store.db` and `data/uploads/`. On Render, the persistent disk keeps them safe. For local use, copy the `data/` folder somewhere safe from time to time.
+- **Backups:** on the free plan, every restart/redeploy wipes the store's data — download a backup from the **Backup** tab after adding products, and keep the file safe. With a Starter plan + persistent disk, the data is never wiped.

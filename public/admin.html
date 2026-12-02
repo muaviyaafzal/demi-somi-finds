@@ -34,7 +34,7 @@
           <p id="loginError" class="form-error" role="alert" hidden></p>
           <button class="btn btn-primary btn-block" type="submit" id="loginBtn">Sign In</button>
         </form>
-        <p class="auth-hint">First time here? Use the demo credentials given at delivery, then create your own.</p>
+        <p class="auth-hint">Sign in with your admin username and password.</p>
         <p class="auth-back"><a href="/">← Back to the store</a></p>
       </div>
     </main>
@@ -93,6 +93,7 @@
           <button type="button" class="admin-tab" data-tab="settings">Store Settings</button>
           <button type="button" class="admin-tab" data-tab="legal">Legal Pages</button>
           <button type="button" class="admin-tab" data-tab="account">Account</button>
+          <button type="button" class="admin-tab" data-tab="backup">Backup</button>
         </nav>
 
         <main class="admin-main">
@@ -397,6 +398,30 @@
               </div>
             </form>
           </section>
+
+          <!-- Backup & restore -->
+          <section id="tab-backup" class="admin-panel" hidden>
+            <div class="panel-head">
+              <div>
+                <h2>Backup &amp; Restore</h2>
+                <p class="panel-sub">The free hosting plan wipes the store's data on every restart or redeploy. Download a backup after adding products — if the data is ever wiped, restore it here in one click.</p>
+              </div>
+            </div>
+            <p class="field-hint">The backup file holds all your products (including their images), settings, social links and legal pages. It never holds your admin password. Keep the file somewhere safe — your phone or Google Drive.</p>
+            <div class="form-actions">
+              <button class="btn btn-primary" type="button" id="backupDownloadBtn">Download Backup</button>
+            </div>
+            <hr class="divider">
+            <div class="field">
+              <label for="restoreFile">Restore from a backup file</label>
+              <input id="restoreFile" type="file" accept=".json,application/json">
+              <p class="field-hint">Restoring replaces ALL current products and settings with the backup's. Your login stays the same.</p>
+            </div>
+            <p id="restoreError" class="form-error" role="alert" hidden></p>
+            <div class="form-actions">
+              <button class="btn btn-secondary" type="button" id="restoreBtn">Restore from Backup</button>
+            </div>
+          </section>
         </main>
       </div>
     </div>
@@ -418,6 +443,6 @@
   <!-- Toasts -->
   <div id="toasts" class="toasts" aria-live="polite"></div>
 
-  <script src="/js/admin.js?v=4" defer></script>
+  <script src="/js/admin.js?v=5" defer></script>
 </body>
 </html>
